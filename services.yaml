@@ -4,3 +4,6 @@ online-judge:
 online-quiz:
   engine: postgres
   database: online_quiz
+bot:
+  engine: postgres
+  database: bot
