@@ -118,7 +118,16 @@ jobs:
           set -euo pipefail
           dir="${ENVIRONMENT}/${SERVICE}"
           [[ -d source/schema ]] || { echo "::error::${SOURCE_REPO}@${SHA} has no schema/"; exit 1; }
-          compgen -G "${dir}/000001_*.up.sql" > /dev/null || { echo "::error::${dir} has no baseline, run the baseline workflow first"; exit 1; }
+          if ! compgen -G "${dir}/*.up.sql" > /dev/null; then
+            atlas schema diff --from "${SCRATCH_URL}" --to "${LIVE_URL}" > "${RUNNER_TEMP}/live.sql"
+            if grep '^CREATE TABLE' "${RUNNER_TEMP}/live.sql" | grep -vq 'schema_migrations'; then
+              printf '%s has no migrations yet, but the %s database already has tables, so its first migration cannot start from scratch. Empty the database first.\n' \
+                "${dir}" "${ENVIRONMENT}" | tee "${RUNNER_TEMP}/failure.txt"
+              exit 1
+            fi
+            mkdir -p "${RUNNER_TEMP}/none"
+            migrate -path "${RUNNER_TEMP}/none" -database "${MIGRATE_URL}" version 2>&1 || true
+          fi
 
           if [[ -n "${PR}" ]]; then
             blocking=()
@@ -162,8 +171,9 @@ jobs:
           git diff --name-only --diff-filter=A origin/main -- "${dir}" \
             | { grep -E "/[0-9]{6}_${NAME//./\\.}\.up\.sql$" || true; } \
             | xargs -r git rm -q
+          mkdir -p "${dir}"
           last=$(find "${dir}" -name '*.up.sql' -printf '%f\n' | sort | tail -1)
-          file="${dir}/$(printf '%06d' $((10#${last:0:6} + 1)))_${NAME}.up.sql"
+          file="${dir}/$(printf '%06d' $(( ${last:+10#${last:0:6}} + 1 )))_${NAME}.up.sql"
 
           atlas schema diff --from "${LIVE_URL}" --to file://source/schema --dev-url "${SCRATCH_URL}" > "${RUNNER_TEMP}/diff.sql"
           if [[ ! -s "${RUNNER_TEMP}/diff.sql" ]] || grep -q '^Schemas are synced' "${RUNNER_TEMP}/diff.sql"; then

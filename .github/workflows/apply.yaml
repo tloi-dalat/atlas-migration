@@ -128,7 +128,7 @@ jobs:
           else
             conclusion=failure
             title="Applying to ${ENVIRONMENT} failed"
-            text="Applying to ${ENVIRONMENT} failed, see ${RUN_URL}. Fix the database, then run the force workflow."
+            text="Applying to ${ENVIRONMENT} failed, see ${RUN_URL}. Fix the database, then set its version with migrate force."
           fi
           gh api -X PATCH "repos/${repo}/check-runs/${CHECK_ID}" \
             -f status=completed -f "conclusion=${conclusion}" \
